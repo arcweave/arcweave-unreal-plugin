@@ -2647,7 +2647,7 @@ FArcscriptTranspilerOutput UArcweaveSubsystem::RunTranspiler(const FString& Node
     FArcscriptTranspilerOutput Output;
 
     FarcweaveModule* arcweaveModule = FModuleManager::GetModulePtr<FarcweaveModule>("Arcweave");
-    UArcscriptTranspilerWrapper* ArcscriptWrapper = arcweaveModule->getArcscriptWrapper();
+    UArcscriptTranspilerWrapper* ArcscriptWrapper = arcweaveModule ? arcweaveModule->getArcscriptWrapper() : nullptr;
 
     // allocate arcscript wrapper
 
