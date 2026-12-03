@@ -288,8 +288,9 @@ bool FArcweaveRuntimeStateTest::RunTest(const FString& Parameters)
         const FString Label = FString::Printf(TEXT("SetVariable rejects '%s' for %s"), *Value, Id);
         const FString Before = Project.CurrentVars.FindChecked(Id).Value;
         const int32 VariableEvents = Listener->VariableEvents;
-        AddExpectedErrorPlain(FString::Printf(TEXT("(id: %s, type: %s) to '%s': the value doesn't match its type"),
-            Id, *Project.CurrentVars.FindChecked(Id).Type, *Value));
+        const FArcweaveVariable& Variable = Project.CurrentVars.FindChecked(Id);
+        AddExpectedErrorPlain(FString::Printf(TEXT("Cannot set variable %s (id: %s, type: %s) to '%s': the value doesn't match its type"),
+            *Variable.Name, Id, *Variable.Type, *Value));
         Subsystem->SetVariable(Id, Value);
         TestEqual(Label + TEXT(" and keeps the value"), Project.CurrentVars.FindChecked(Id).Value, Before);
         TestEqual(Label + TEXT(" without a variable change event"), Listener->VariableEvents, VariableEvents);
@@ -318,6 +319,7 @@ bool FArcweaveRuntimeStateTest::RunTest(const FString& Parameters)
     ExpectSetAccepted(TEXT("component-health"), TEXT("2147483647"));
     ExpectSetAccepted(TEXT("board-rate"), TEXT("-.5"));
     ExpectSetAccepted(TEXT("board-rate"), TEXT("1.25e-3"));
+    ExpectSetAccepted(TEXT("board-open"), TEXT("false"));
     ExpectSetAccepted(TEXT("board-open"), TEXT("true"));
     ExpectSetAccepted(TEXT("board-title"), TEXT("Any \"text\", even 12"));
     ExpectSetAccepted(TEXT("component-label"), TEXT(""));
@@ -450,6 +452,7 @@ bool FArcweaveRuntimeStateTest::RunTest(const FString& Parameters)
             Failing->ProjectData.CurrentVars.FindChecked(TEXT("global-health")).Value, HealthBefore);
         TestEqual(TEXT("A failing element script emits no variable change event"), FailingListener->VariableEvents, 0);
         TestEqual(TEXT("A failing element still counts as visited"), Failing->ProjectData.Visits.FindChecked(TEXT("element-1")), 1);
+        bFailedSuccess = true;
         FailedElement = Failing->TranspileObject(TEXT("element-1"), bFailedSuccess, false);
         TestFalse(TEXT("A failing element script reports failure without tag stripping"), bFailedSuccess);
         TestEqual(TEXT("A failing element script returns the content as written with its tags"), FailedElement.Content, FailingContent);
