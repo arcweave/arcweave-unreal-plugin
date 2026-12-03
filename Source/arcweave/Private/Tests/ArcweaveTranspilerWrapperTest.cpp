@@ -6,7 +6,14 @@
 
 #include "Misc/AutomationTest.h"
 #include "Modules/ModuleManager.h"
+#include "Templates/UnrealTypeTraits.h"
+#include "UObject/Object.h"
 #include "UObject/UObjectGlobals.h"
+
+// RunScript doesn't use the instance, so a collected UObject wrapper could still run scripts by luck.
+// The module owns a plain C++ wrapper instead; this check fails the build if the wrapper becomes a UObject again.
+static_assert(!TIsDerivedFrom<UArcscriptTranspilerWrapper, UObject>::Value,
+    "UArcscriptTranspilerWrapper is owned by FarcweaveModule and must not be a UObject, which garbage collection could destroy");
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FArcweaveTranspilerWrapperTest,

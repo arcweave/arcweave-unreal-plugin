@@ -358,7 +358,7 @@ This class provides the possibility to access the Arcweave wrapper to call the D
          FarcweaveModule* arcweaveModule = FModuleManager::GetModulePtr<FarcweaveModule>("Arcweave");
          UArcscriptTranspilerWrapper* ArcscriptWrapper = arcweaveModule ? arcweaveModule->getArcscriptWrapper() : nullptr;
 ```
-The module owns the wrapper for as long as it is loaded. The wrapper is a plain C++ class, not a UObject, so garbage collection never destroys it; don't delete it or keep the pointer after the module shuts down. `getArcscriptWrapper()` returns null if the transpiler library failed to load.
+The module owns the wrapper for as long as it is loaded. The wrapper is a plain C++ class, not a UObject, so garbage collection never destroys it; don't delete it or keep the pointer after the module shuts down. `getArcscriptWrapper()` returns null if the transpiler library failed to load. Earlier versions made it a UObject: if your C++ code used UObject features on it (`NewObject`, `StaticClass()`, `IsValid()`, `AddToRoot()`, or a `UPROPERTY`/`TObjectPtr` holding it), use the raw pointer from `getArcscriptWrapper()` instead.
 
 Run `Arcweave.Transpiler.WrapperSurvivesGarbageCollection` in Unreal Automation to verify that scripts still run after a garbage collection.
 ### Data structs:
