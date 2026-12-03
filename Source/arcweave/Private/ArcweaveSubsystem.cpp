@@ -440,11 +440,17 @@ bool UArcweaveSubsystem::LoadJsonFile()
     CancelFetch();
     const FArcweaveAPISettings ArcweaveAPISettings = LoadArcweaveSettings();
 
+    // Every failure is logged and reported once through OnArcweaveFetchCompleted, like an API import
+    const auto Fail = [this](const FString& Message)
+    {
+        LogFetchStatus(false, Message);
+        OnArcweaveFetchCompleted.Broadcast(false, Message);
+        return false;
+    };
+
     if (ArcweaveAPISettings.JsonDirectoryPath.IsEmpty())
     {
-        FString Message = FString::Printf(TEXT("Json directory path is empty in settings!"));
-        LogFetchStatus(false, Message);
-        return false;
+        return Fail(TEXT("The local JSON directory path is empty. Set Json Directory Path in the Arcweave settings. The previous project was kept."));
     }
 
     FString JsonRaw;
@@ -471,18 +477,21 @@ bool UArcweaveSubsystem::LoadJsonFile()
     //always get the 0 one if there are mutiple ones
     if (Files.IsValidIndex(0) == false)
     {
-        FString Message = FString::Printf(TEXT("There is no JSON folder in the %s directory!"), *DirectoryPath);
-        LogFetchStatus(false, Message);
-        return false;
+        return Fail(FString::Printf(TEXT("No JSON file was found in the %s directory. The previous project was kept."), *DirectoryPath));
     }
 
     if (!FFileHelper::LoadFileToString(JsonRaw, *Files[0]))
     {
-        FString Message = FString::Printf(TEXT("Failed to load JSON file!"));
-        LogFetchStatus(false, Message);
-        return false;
+        return Fail(FString::Printf(TEXT("Failed to load the JSON file %s. The previous project was kept."), *Files[0]));
     }
-    return ParseResponse(JsonRaw);
+
+    // ParseResponse validates the export before it changes the loaded project
+    if (!ParseResponse(JsonRaw))
+    {
+        return Fail(FString::Printf(TEXT("The JSON file %s is not a valid Arcweave project. The previous project was kept."), *Files[0]));
+    }
+    OnArcweaveFetchCompleted.Broadcast(true, TEXT("Arcweave project imported."));
+    return true;
 }
 
 FArcweaveAPISettings UArcweaveSubsystem::LoadArcweaveSettings() const
