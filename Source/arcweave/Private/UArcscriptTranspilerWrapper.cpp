@@ -135,6 +135,13 @@ FArcscriptTranspilerOutput UArcscriptTranspilerWrapper::RunScript(const FString&
         return Failed;
     }
 
+    if (dllResult == nullptr) {
+        UE_LOG(LogArcweavePlugin, Error, TEXT("ArcscriptTranspiler returned no result"));
+        FArcscriptTranspilerOutput Failed;
+        Failed.bScriptFailed = true;
+        return Failed;
+    }
+
     FArcscriptTranspilerOutput result;
     result.Output = FString(UTF8_TO_TCHAR(dllResult->output));
     result.ConditionResult = dllResult->conditionResult;

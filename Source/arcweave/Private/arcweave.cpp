@@ -40,8 +40,8 @@ void FarcweaveModule::StartupModule()
 	if (ArcscriptTranspilerHandle)
 	{
         // Initialize the UArcscriptTranspilerWrapper instance
-        ArcscriptWrapper = NewObject<UArcscriptTranspilerWrapper>();
-        UE_LOG(LogArcwarePlugin, Warning, TEXT("Address of ArcscriptWrapper: %p"), (void*)ArcscriptWrapper);
+        ArcscriptWrapper = MakeUnique<UArcscriptTranspilerWrapper>();
+        UE_LOG(LogArcwarePlugin, Warning, TEXT("Address of ArcscriptWrapper: %p"), (void*)ArcscriptWrapper.Get());
 	}
 	else
 	{
@@ -73,6 +73,8 @@ void FarcweaveModule::ShutdownModule()
 	// This function may be called during shutdown to clean up your module.  For modules that support dynamic reloading,
 	// we call this function before unloading the module.
 	UE_LOG(LogArcwarePlugin, Warning, TEXT("Arcware plugin module shutdown!"));
+	// Destroy the wrapper before the dll it calls is freed
+	ArcscriptWrapper.Reset();
 	// Free the dll handle
     if (ArcscriptTranspilerHandle)
     {
@@ -97,6 +99,12 @@ void OnEventCallback(const char* EventName)
 
 bool FarcweaveModule::TestJsonFile()
 {
+	if (!ArcscriptWrapper)
+	{
+		UE_LOG(LogArcwarePlugin, Error, TEXT("ArcscriptWrapper not initialized"));
+		return false;
+	}
+
 	FString BaseDir = IPluginManager::Get().FindPlugin("arcweave")->GetBaseDir();
 	FString JsonFilePath = FPaths::Combine(*BaseDir, TEXT("Source/arcweave/test/valid.json"));
 	FString JsonRaw;
