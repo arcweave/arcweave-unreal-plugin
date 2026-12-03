@@ -843,8 +843,19 @@ void UArcweaveSubsystem::SetVariable(FString Id, FString NewValue)
     TArray<FArcweaveVariable> ChangedVariables;
     if (ProjectData.CurrentVars.Contains(Id))
     {
-        ProjectData.CurrentVars[Id].Value = NewValue;
-        ChangedVariables.Add(ProjectData.CurrentVars[Id]);
+        FArcweaveVariable& Variable = ProjectData.CurrentVars[Id];
+        // Same rules as CaptureState/RestoreState, so a value set here can always be saved
+        FArcweaveSavedVariable Candidate;
+        Candidate.Type = Variable.Type;
+        Candidate.Value = NewValue;
+        if (!IsSavedVariableValueValid(Candidate))
+        {
+            UE_LOG(LogArcwarePlugin, Error, TEXT("Cannot set variable %s (id: %s, type: %s) to '%s': the value doesn't match its type, the variable is unchanged"),
+                *Variable.Name, *Id, *Variable.Type, *NewValue);
+            return;
+        }
+        Variable.Value = NewValue;
+        ChangedVariables.Add(Variable);
         OnArcweaveVariableChanged.Broadcast(ChangedVariables);
     }
     else
@@ -1350,19 +1361,26 @@ FArcweaveElementData UArcweaveSubsystem::TranspileObject(FString ObjectId, bool&
     //run the transpiler
     try
     {
+        // The element is visited even if its script fails: it is still shown, like in Arcweave Play Mode
         IncrementVisits(Element.Id);
 
         FArcscriptTranspilerOutput Output = RunTranspiler(Element.Content, Element.Id, ProjectData.CurrentVars, ProjectData.Visits);
         //UE_LOG(LogArcwarePlugin, Log, TEXT("Visits counter for id: %s is: %d"), *ObjectId, NewBoardObj->Visits[ObjectId]);
-        if (bStripHtmlTags)
+        if (Output.bScriptFailed)
         {
-            Element.Content = RemoveHtmlTags(Output.Output);
+            // Like Arcweave Play Mode: keep the content as written, without evaluating its Arcscript.
+            // A failed run reports no variable changes, so none are applied.
+            UE_LOG(LogArcwarePlugin, Error, TEXT("The Arcscript of element id: %s failed, returning its content unevaluated"), *Element.Id);
         }
         else
         {
             Element.Content = Output.Output;
         }
-        Success = true;
+        if (bStripHtmlTags)
+        {
+            Element.Content = RemoveHtmlTags(Element.Content);
+        }
+        Success = !Output.bScriptFailed;
     }
     catch (...)
     {

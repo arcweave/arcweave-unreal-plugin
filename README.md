@@ -26,6 +26,7 @@ The plugin can import data from an exported Arcweave JSON file (available to all
    - [Starting element](#starting-element)
    - [Option texts](#option-texts)
    - [Scoped variables](#scoped-variables)
+   - [Variable types](#variable-types)
    - [Runtime save/load](#runtime-saveload)
    - [ArcscriptTranspilerWrapper](#arcweave-transpiler-script-wrapper-arcscripttranspilerwrapper)
    - [ArcweaveModule](#plugin-module-arcweavemodule)
@@ -246,12 +247,14 @@ It provides a range of functions that can be utilized in both Blueprints and C++
 
 5. **Run Transpiler for the Element and Increase Visits Counter**
    - This function runs the transpiler for a specific element and increases the visits counter for that element. It requires the object ID as an input.
+   - If the element's Arcscript fails to run (for example `x = 3 / 0`), `Success` is false and, like Arcweave Play Mode, the content is returned as written, without evaluating its Arcscript and without applying its variable changes. The visit still counts.
 
 6. **Run Transpiler for the Condition**
    - This function runs the transpiler for a specific condition. It requires the condition ID as an input.
 
 7. **Set Variable**
    - This function lets you modify the current variable value outside the dialogue logic. From anywhere in the project. You only need to provide the variable ID.
+   - The value must match the variable's type; see [Variable types](#variable-types). A value that doesn't is rejected with an error log: the variable keeps its value and no variable change is broadcast.
 
 These functions provide a comprehensive set of tools for interacting with the Arcweave API and managing project data within your Unreal Engine project.
 
@@ -320,6 +323,21 @@ All global, board, and component variables are available in `FArcweaveProjectDat
 All parsed attributes remain available through the owning board, component, or element's `Attributes` collection. Only eligible board and component attributes are added to `CurrentVars` and passed to Arcscript; element attributes, unsupported attribute types, and attributes without the required custom IDs are not exposed as Arcscript variables.
 
 For local JSON imports, re-export the project from the current Arcweave version so legacy board variables are migrated to attributes. Web API imports already use the current schema.
+
+#### Variable types
+
+Arcscript doesn't enforce types, but the Unreal plugin keeps every variable in the type it is declared with in Arcweave. When a script assigns a value of another type, the value is converted to the declared type: for an integer variable, `"test"` becomes `0` and `5.23` is rounded to `5`. This differs from Arcweave Play Mode, which stores the assigned value as it is.
+
+`SetVariable` takes the value as a string and rejects one that doesn't match the declared type:
+
+| Type | Accepted values |
+| ---- | --------------- |
+| `integer` | A whole number in the 32-bit range, for example `-5` or `42` |
+| `float` | A finite decimal number, for example `2.75`, `.5`, `-1.` or `1e3` |
+| `boolean` | `true` or `false`, in lowercase |
+| `string` | Any text, including an empty string |
+
+These are the same rules `CaptureState` and `RestoreState` use, so a value set through `SetVariable` can always be saved.
 
 #### Runtime save/load
 

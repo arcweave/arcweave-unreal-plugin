@@ -260,18 +260,19 @@ bool FArcweaveRuntimeStateTest::RunTest(const FString& Parameters)
     TestSameState(TEXT("Rejected busy operations preserve live state"), Capture, Saved);
     TestEqual(TEXT("Busy restore emits no notification"), Listener->RestoreEvents, 1);
 
-    Subsystem->SetVariable(TEXT("global-health"), TEXT("not-an-integer"));
+    // SetVariable can't store these values (see below), so write them directly to check that capture rejects them
+    Project.CurrentVars.FindChecked(TEXT("global-health")).Value = TEXT("not-an-integer");
     Capture = Sentinel;
-    TestFalse(TEXT("Capture rejects an invalid live value set through the public API"), Subsystem->CaptureState(Capture, Error));
+    TestFalse(TEXT("Capture rejects an invalid live value"), Subsystem->CaptureState(Capture, Error));
     TestFalse(TEXT("Invalid live value capture explains failure"), Error.IsEmpty());
     TestSameState(TEXT("Invalid live value capture preserves its output"), Capture, Sentinel);
     TestEqual(TEXT("Capture does not change the invalid live value"), Project.CurrentVars.FindChecked(TEXT("global-health")).Value, FString(TEXT("not-an-integer")));
-    Subsystem->SetVariable(TEXT("global-health"), Saved.Variables.FindChecked(TEXT("global-health")).Value);
+    Project.CurrentVars.FindChecked(TEXT("global-health")).Value = Saved.Variables.FindChecked(TEXT("global-health")).Value;
 
     for (const TCHAR* Value : InvalidFloatValues)
     {
         const FString Label = FString(TEXT("Invalid live float ")) + Value;
-        Subsystem->SetVariable(TEXT("board-rate"), Value);
+        Project.CurrentVars.FindChecked(TEXT("board-rate")).Value = Value;
         Capture = Sentinel;
         TestFalse(Label + TEXT(" blocks capture"), Subsystem->CaptureState(Capture, Error));
         TestFalse(Label + TEXT(" capture explains failure"), Error.IsEmpty());
@@ -279,7 +280,55 @@ bool FArcweaveRuntimeStateTest::RunTest(const FString& Parameters)
         TestEqual(Label + TEXT(" remains unchanged in the live project"),
             Project.CurrentVars.FindChecked(TEXT("board-rate")).Value, FString(Value));
     }
-    Subsystem->SetVariable(TEXT("board-rate"), Saved.Variables.FindChecked(TEXT("board-rate")).Value);
+    Project.CurrentVars.FindChecked(TEXT("board-rate")).Value = Saved.Variables.FindChecked(TEXT("board-rate")).Value;
+
+    // SetVariable validates new values with the same rules as capture and restore
+    const auto ExpectSetRejected = [this, Subsystem, Listener, &Project](const TCHAR* Id, const FString& Value)
+    {
+        const FString Label = FString::Printf(TEXT("SetVariable rejects '%s' for %s"), *Value, Id);
+        const FString Before = Project.CurrentVars.FindChecked(Id).Value;
+        const int32 VariableEvents = Listener->VariableEvents;
+        const FArcweaveVariable& Variable = Project.CurrentVars.FindChecked(Id);
+        AddExpectedErrorPlain(FString::Printf(TEXT("Cannot set variable %s (id: %s, type: %s) to '%s': the value doesn't match its type"),
+            *Variable.Name, Id, *Variable.Type, *Value));
+        Subsystem->SetVariable(Id, Value);
+        TestEqual(Label + TEXT(" and keeps the value"), Project.CurrentVars.FindChecked(Id).Value, Before);
+        TestEqual(Label + TEXT(" without a variable change event"), Listener->VariableEvents, VariableEvents);
+    };
+    const auto ExpectSetAccepted = [this, Subsystem, Listener, &Project](const TCHAR* Id, const FString& Value)
+    {
+        const FString Label = FString::Printf(TEXT("SetVariable accepts '%s' for %s"), *Value, Id);
+        const int32 VariableEvents = Listener->VariableEvents;
+        Subsystem->SetVariable(Id, Value);
+        TestEqual(Label + TEXT(" and stores it"), Project.CurrentVars.FindChecked(Id).Value, Value);
+        TestEqual(Label + TEXT(" with one variable change event"), Listener->VariableEvents, VariableEvents + 1);
+    };
+    for (const TCHAR* Value : {TEXT("not-an-integer"), TEXT("3x"), TEXT("1.5"), TEXT(""), TEXT("2147483648"), TEXT("-2147483649")})
+    {
+        ExpectSetRejected(TEXT("global-health"), Value);
+    }
+    for (const TCHAR* Value : InvalidFloatValues)
+    {
+        ExpectSetRejected(TEXT("board-rate"), Value);
+    }
+    for (const TCHAR* Value : {TEXT("1"), TEXT("TRUE"), TEXT("yes"), TEXT("")})
+    {
+        ExpectSetRejected(TEXT("board-open"), Value);
+    }
+    ExpectSetAccepted(TEXT("global-health"), TEXT("-2147483648"));
+    ExpectSetAccepted(TEXT("component-health"), TEXT("2147483647"));
+    ExpectSetAccepted(TEXT("board-rate"), TEXT("-.5"));
+    ExpectSetAccepted(TEXT("board-rate"), TEXT("1.25e-3"));
+    ExpectSetAccepted(TEXT("board-open"), TEXT("false"));
+    ExpectSetAccepted(TEXT("board-open"), TEXT("true"));
+    ExpectSetAccepted(TEXT("board-title"), TEXT("Any \"text\", even 12"));
+    ExpectSetAccepted(TEXT("component-label"), TEXT(""));
+    TestTrue(TEXT("Values accepted by SetVariable capture"), Subsystem->CaptureState(Capture, Error));
+    const int32 VariableEventsBeforeUnknown = Listener->VariableEvents;
+    AddExpectedErrorPlain(TEXT("Varible with id: unknown-variable, cannot be found"));
+    Subsystem->SetVariable(TEXT("unknown-variable"), TEXT("1"));
+    TestEqual(TEXT("SetVariable with an unknown id emits no variable change event"), Listener->VariableEvents, VariableEventsBeforeUnknown);
+    TestTrue(TEXT("Original runtime values restore after SetVariable tests"), Subsystem->RestoreState(Saved, Error));
 
     FArcweaveRuntimeState Boundaries = Saved;
     Boundaries.Variables.FindChecked(TEXT("global-health")).Value = TEXT("-2147483648");
@@ -377,6 +426,38 @@ bool FArcweaveRuntimeStateTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("ResetAll after restore resets globals to authored defaults"), Project.CurrentVars.FindChecked(TEXT("global-health")).Value, FString(TEXT("100")));
     TestEqual(TEXT("ResetAll after restore keeps its excluded component value"), Project.CurrentVars.FindChecked(TEXT("component-health")).Value, FString(TEXT("42")));
     TestEqual(TEXT("ResetAll after restore resets booleans to authored defaults"), Project.CurrentVars.FindChecked(TEXT("board-open")).Value, FString(TEXT("true")));
+
+    // An element whose Arcscript fails at runtime: like Arcweave Play Mode, its content is returned as written
+    // and none of its variable changes apply, including the ones before the failing statement
+    const FString FailingContent = TEXT("<p>Before</p><pre><code>health = 5</code></pre><pre><code>health = 3 / 0</code></pre><p>After</p>");
+    Root->GetObjectField(TEXT("elements"))->GetObjectField(TEXT("element-1"))->SetStringField(TEXT("content"), FailingContent);
+    FString FailingJson;
+    FJsonSerializer::Serialize(Root.ToSharedRef(), TJsonWriterFactory<>::Create(&FailingJson));
+    UArcweaveSubsystem* Failing = NewObject<UArcweaveSubsystem>();
+    if (TestTrue(TEXT("Project with a failing element script imports"), Failing->ParseResponse(FailingJson)))
+    {
+        UArcweaveRuntimeStateTestListener* FailingListener = NewObject<UArcweaveRuntimeStateTestListener>();
+        FailingListener->Subsystem = Failing;
+        Failing->OnArcweaveVariableChanged.AddDynamic(FailingListener, &UArcweaveRuntimeStateTestListener::HandleVariablesChanged);
+        AddExpectedErrorPlain(TEXT("RuntimeErrorException"), EAutomationExpectedErrorFlags::Contains, 2);
+        AddExpectedErrorPlain(TEXT("The Arcscript of element id: element-1 failed, returning its content unevaluated"),
+            EAutomationExpectedErrorFlags::Contains, 2);
+        const FString HealthBefore = Failing->ProjectData.CurrentVars.FindChecked(TEXT("global-health")).Value;
+        bool bFailedSuccess = true;
+        FArcweaveElementData FailedElement = Failing->TranspileObject(TEXT("element-1"), bFailedSuccess);
+        TestFalse(TEXT("A failing element script reports failure"), bFailedSuccess);
+        TestEqual(TEXT("A failing element script returns the content as written, without tags"),
+            FailedElement.Content, Failing->RemoveHtmlTags(FailingContent));
+        TestEqual(TEXT("A failing element script applies none of its variable changes"),
+            Failing->ProjectData.CurrentVars.FindChecked(TEXT("global-health")).Value, HealthBefore);
+        TestEqual(TEXT("A failing element script emits no variable change event"), FailingListener->VariableEvents, 0);
+        TestEqual(TEXT("A failing element still counts as visited"), Failing->ProjectData.Visits.FindChecked(TEXT("element-1")), 1);
+        bFailedSuccess = true;
+        FailedElement = Failing->TranspileObject(TEXT("element-1"), bFailedSuccess, false);
+        TestFalse(TEXT("A failing element script reports failure without tag stripping"), bFailedSuccess);
+        TestEqual(TEXT("A failing element script returns the content as written with its tags"), FailedElement.Content, FailingContent);
+        TestEqual(TEXT("Each failing run counts a visit"), Failing->ProjectData.Visits.FindChecked(TEXT("element-1")), 2);
+    }
 #else
     AddWarning(TEXT("Interpreter roundtrip checks require Windows or macOS, the plugin's supported interpreter platforms."));
 #endif
