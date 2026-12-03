@@ -197,8 +197,9 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "Arcweave| Languages")
     FOnArcweaveLanguageChanged OnArcweaveLanguageChanged;
     /**
-     * Result of an import from the API or from the local JSON, broadcast once per import. API failures include transport,
-     * HTTP and invalid-JSON failures; local failures include a missing directory or file, a read error and invalid JSON.
+     * Result of an import from the API or from the local JSON, broadcast once per import that isn't cancelled (see
+     * CancelFetch). API failures include transport, HTTP and invalid-JSON failures; local failures include a missing
+     * directory or file, a read error and invalid JSON.
      */
     UPROPERTY(BlueprintAssignable, Category = "Arcweave")
     FOnArcweaveFetchCompleted OnArcweaveFetchCompleted;

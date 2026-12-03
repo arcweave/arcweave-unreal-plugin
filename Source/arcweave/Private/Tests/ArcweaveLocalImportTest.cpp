@@ -61,12 +61,20 @@ bool FArcweaveLocalImportCompletionTest::RunTest(const FString& Parameters)
     // LoadJsonFile reloads the settings object from the config, so its values are restored after the config
     const bool bPreviousLocalJson = Settings->EnableReceiveMethodFromLocalJSON;
     const FString PreviousJsonDirectoryPath = Settings->JsonDirectoryPath;
+    const FString PreviousHash = Settings->Hash;
+    const bool bPreviousUseLocale = Settings->GetUseLocale();
+    const FString PreviousLocale = Settings->GetLocale();
+    const bool bPreviousFallback = Settings->GetFallbackToDefaultLocale();
     const FString TestDirectory = FPaths::ConvertRelativePathToFull(
         FPaths::Combine(FPaths::ProjectSavedDir(), FString::Printf(TEXT("ArcweaveLocalImportTest-%s"), *FGuid::NewGuid().ToString())));
     ON_SCOPE_EXIT
     {
         Settings->EnableReceiveMethodFromLocalJSON = bPreviousLocalJson;
         Settings->JsonDirectoryPath = PreviousJsonDirectoryPath;
+        Settings->Hash = PreviousHash;
+        Settings->SetUseLocale(bPreviousUseLocale);
+        Settings->SetLocale(PreviousLocale);
+        Settings->SetFallbackToDefaultLocale(bPreviousFallback);
         IFileManager::Get().DeleteDirectory(*TestDirectory, false, true);
     };
     const FScopedLocalImportSetting LocalJson(TEXT("EnableReceiveMethodFromLocalJSON"));
@@ -79,19 +87,23 @@ bool FArcweaveLocalImportCompletionTest::RunTest(const FString& Parameters)
     Subsystem->OnArcweaveFetchCompleted.AddDynamic(Listener, &UArcweaveLocalImportTestListener::HandleFetchCompleted);
     Subsystem->OnArcweaveResponseReceived.AddDynamic(Listener, &UArcweaveLocalImportTestListener::HandleProjectImported);
 
-    // Every import reports its result exactly once, and a failed import keeps the loaded project
-    const auto TestImport = [&](const FString& Label, const bool bReturned, const bool bExpectedSuccess)
+    // Every import reports its result exactly once, after the project is announced, and a failed import keeps the
+    // loaded project
+    const auto TestCompletion = [&](const FString& Label, const bool bExpectedSuccess)
     {
-        TestEqual(Label + TEXT(" returns its result"), bReturned, bExpectedSuccess);
         TestEqual(Label + TEXT(" completes once"), Listener->CompletedEvents, 1);
         TestEqual(Label + TEXT(" reports its result"), Listener->bLastSuccess, bExpectedSuccess);
         TestFalse(Label + TEXT(" has a message"), Listener->LastMessage.IsEmpty());
         TestEqual(Label + TEXT(" announces the project only on success"), Listener->ImportEvents, bExpectedSuccess ? 1 : 0);
-        if (!bExpectedSuccess)
-        {
-            TestEqual(Label + TEXT(" keeps the loaded project"), Subsystem->ProjectData.Name, FString(TEXT("Working project")));
-        }
+        TestEqual(Label + TEXT(" announces the project before completing"), Listener->ImportEventsAtCompletion, bExpectedSuccess ? 1 : 0);
+        TestEqual(Label + TEXT(" leaves the expected project"), Subsystem->ProjectData.Name,
+            FString(bExpectedSuccess ? TEXT("Local project") : TEXT("Working project")));
         Listener->Reset();
+    };
+    const auto TestImport = [&](const FString& Label, const bool bReturned, const bool bExpectedSuccess)
+    {
+        TestEqual(Label + TEXT(" returns its result"), bReturned, bExpectedSuccess);
+        TestCompletion(Label, bExpectedSuccess);
     };
 
     AddExpectedError(TEXT("The local JSON directory path is empty"), EAutomationExpectedErrorFlags::Contains, 1);
@@ -105,24 +117,22 @@ bool FArcweaveLocalImportCompletionTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("A file that isn't JSON is written"), FFileHelper::SaveStringToFile(TEXT("not JSON"), *FPaths::Combine(TestDirectory, TEXT("Notes.txt"))));
     TestImport(TEXT("A directory without a JSON file"), Subsystem->LoadJsonFile(), false);
 
-    AddExpectedError(TEXT("Failed to parse the HTTP Response"), EAutomationExpectedErrorFlags::Contains, 1);
-    AddExpectedError(TEXT("is not a valid Arcweave project"), EAutomationExpectedErrorFlags::Contains, 2);
+    AddExpectedError(TEXT("Failed to parse the HTTP Response"), EAutomationExpectedErrorFlags::Contains, 2);
+    AddExpectedError(TEXT("is not a valid Arcweave project"), EAutomationExpectedErrorFlags::Contains, 3);
     TestTrue(TEXT("Invalid JSON is written"), FFileHelper::SaveStringToFile(TEXT("not JSON"), *JsonFile));
     TestImport(TEXT("Invalid JSON"), Subsystem->LoadJsonFile(), false);
+    // FetchData with local JSON enabled reports through LoadJsonFile only, so no result is broadcast twice
+    Subsystem->FetchData(FString(), FString());
+    TestCompletion(TEXT("FetchData with invalid local JSON"), false);
     TestTrue(TEXT("An incomplete export is written"), FFileHelper::SaveStringToFile(TEXT("{\"name\":\"Incomplete\"}"), *JsonFile));
     TestImport(TEXT("An incomplete export"), Subsystem->LoadJsonFile(), false);
 
     TestTrue(TEXT("A valid export is written"), FFileHelper::SaveStringToFile(
         TEXT("{\"name\":\"Local project\",\"boards\":{},\"elements\":{},\"components\":{},\"variables\":{}}"), *JsonFile));
     TestImport(TEXT("A valid export"), Subsystem->LoadJsonFile(), true);
-    TestEqual(TEXT("A valid export replaces the project"), Subsystem->ProjectData.Name, FString(TEXT("Local project")));
-
-    // FetchData with local JSON enabled reports through LoadJsonFile only, so the result is not broadcast twice
     Subsystem->ProjectData.Name = TEXT("Working project");
     Subsystem->FetchData(FString(), FString());
-    TestEqual(TEXT("FetchData from local JSON completes once"), Listener->CompletedEvents, 1);
-    TestTrue(TEXT("FetchData from local JSON reports success"), Listener->bLastSuccess);
-    TestEqual(TEXT("FetchData from local JSON imports the project"), Subsystem->ProjectData.Name, FString(TEXT("Local project")));
+    TestCompletion(TEXT("FetchData with a valid local export"), true);
     return true;
 }
 

@@ -191,8 +191,8 @@ content or label counts as missing. Translations in languages outside the chain 
 Bind `OnArcweaveResponseReceived` to apply a successfully loaded project. Bind
 `OnArcweaveFetchCompleted(bool bSuccess, const FString& Message)` to show the import
 result in your own UI, including Shipping builds. It is broadcast once for every
-import, from the API or from the local JSON (`FetchData` with local JSON enabled,
-or `LoadJsonFile()`). API failures cover request startup, transport/timeouts,
+import that isn't cancelled, from the API or from the local JSON (`FetchData` with
+local JSON enabled, or `LoadJsonFile()`). API failures cover request startup, transport/timeouts,
 HTTP errors and invalid JSON exports; local failures cover an empty JSON
 directory path, no JSON file found, a file that can't be read and invalid JSON.
 A failed import keeps the previous project; error messages do not include the

@@ -12,6 +12,8 @@ class UArcweaveLocalImportTestListener : public UObject
 public:
     int32 CompletedEvents = 0;
     int32 ImportEvents = 0;
+    // ImportEvents when the last completion arrived, to check the order of the two events
+    int32 ImportEventsAtCompletion = 0;
     bool bLastSuccess = false;
     FString LastMessage;
 
@@ -19,6 +21,7 @@ public:
     {
         CompletedEvents = 0;
         ImportEvents = 0;
+        ImportEventsAtCompletion = 0;
         bLastSuccess = false;
         LastMessage.Reset();
     }
@@ -27,6 +30,7 @@ public:
     void HandleFetchCompleted(bool bSuccess, const FString& Message)
     {
         ++CompletedEvents;
+        ImportEventsAtCompletion = ImportEvents;
         bLastSuccess = bSuccess;
         LastMessage = Message;
     }
