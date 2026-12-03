@@ -189,10 +189,14 @@ content or label counts as missing. Translations in languages outside the chain 
 ### Runtime import results
 
 Bind `OnArcweaveResponseReceived` to apply a successfully loaded project. Bind
-`OnArcweaveFetchCompleted(bool bSuccess, const FString& Message)` to show the API
-result in your own UI, including Shipping builds. Failures cover request startup,
-transport/timeouts, HTTP errors and invalid JSON exports. A failed import keeps
-the previous project; error messages do not include the response body or token.
+`OnArcweaveFetchCompleted(bool bSuccess, const FString& Message)` to show the import
+result in your own UI, including Shipping builds. It is broadcast once for every
+import that isn't cancelled, from the API or from the local JSON (`FetchData` with
+local JSON enabled, or `LoadJsonFile()`). API failures cover request startup, transport/timeouts,
+HTTP errors and invalid JSON exports; local failures cover an empty JSON
+directory path, no JSON file found, a file that can't be read and invalid JSON.
+A failed import keeps the previous project; error messages do not include the
+response body or token.
 
 API requests have a 20-second timeout. Starting a new API import, loading local
 JSON or calling `CancelFetch()` cancels the previous request. Cancelled requests
@@ -200,7 +204,9 @@ do not emit a completion event and late responses are ignored. `LoadJsonFile()`
 returns false for invalid JSON as well as file errors.
 
 Run `Arcweave.Project.ImportFailures` in Unreal Automation to verify malformed
-exports, failed requests, retries and cancellation.
+exports, failed requests, retries and cancellation, and
+`Arcweave.Project.LocalImportCompletion` to verify the completion event of local
+JSON imports.
 
 ``` mermaid
    classDiagram
