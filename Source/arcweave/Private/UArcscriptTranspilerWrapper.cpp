@@ -134,6 +134,13 @@ FArcscriptTranspilerOutput UArcscriptTranspilerWrapper::RunScript(const FString&
         Failed.bScriptFailed = true;
         return Failed;
     }
+    // The only catch-all around the transpiler: callers rely on bScriptFailed instead of catching
+    catch (...) {
+        UE_LOG(LogArcweavePlugin, Error, TEXT("The Arcscript transpiler threw an unknown exception"));
+        FArcscriptTranspilerOutput Failed;
+        Failed.bScriptFailed = true;
+        return Failed;
+    }
 
     FArcscriptTranspilerOutput result;
     result.Output = FString(UTF8_TO_TCHAR(dllResult->output));
