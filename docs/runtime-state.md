@@ -167,9 +167,9 @@ Surface the returned error in your load/save UI. The load helper changes `OutPre
 ## Import, restore, then resume
 
 1. Pause your narrative runner and choose the project export associated with the save. Mark the operation as a pending load before starting the import.
-2. For local data, call `LoadJsonFile()` and check its result. For an API import, bind `OnArcweaveResponseReceived` and `OnArcweaveFetchCompleted` before calling `FetchData` or `FetchDataFromAPI`. Wait for a successful import before calling the load helper; `RestoreState` does not import the project itself.
+2. Bind `OnArcweaveResponseReceived` and `OnArcweaveFetchCompleted` before starting the import with `FetchData`, `FetchDataFromAPI` or `LoadJsonFile()`. `OnArcweaveFetchCompleted` reports the result of both API and local JSON imports; `LoadJsonFile()` also returns it. Wait for a successful import before calling the load helper; `RestoreState` does not import the project itself.
 3. In your successful-import handler, branch on the pending-load flag. For a load, call `LoadNarrativeCheckpoint`, apply the returned presentation and your game's saved world state, and resume only after all steps succeed. Start the initial element only for a new game. Do not automatically execute it on every `OnArcweaveResponseReceived` event.
-4. Handle an unsuccessful API completion or failed restore by reporting the error and keeping the runner paused. A failed import keeps the previously loaded project, but that does not mean the requested save has been restored. Cancelled imports do not emit a completion event; handle cancellation in your own load flow.
+4. Handle an unsuccessful import completion or failed restore by reporting the error and keeping the runner paused. A failed import keeps the previously loaded project, but that does not mean the requested save has been restored. Cancelled imports do not emit a completion event; handle cancellation in your own load flow.
 
 `OnArcweaveStateRestored` fires inside `RestoreState`, before the example load helper copies `OutPresentation`. Resume from the load helper's successful return, after your game-owned checkpoint is ready, rather than resuming inside that delegate.
 

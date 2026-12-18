@@ -371,7 +371,7 @@ void UArcweaveSubsystem::FetchDataFromAPI(FString APIToken, FString ProjectHash)
     if (!Request->ProcessRequest() && ActiveFetchRequest == Request)
     {
         ActiveFetchRequest.Reset();
-        OnArcweaveFetchCompleted.Broadcast(false, TEXT("Unable to start the Arcweave request. Please try again."));
+        CompleteImport(false, TEXT("Unable to start the Arcweave request. Please try again."));
     }
 }
 
@@ -442,9 +442,7 @@ bool UArcweaveSubsystem::LoadJsonFile()
 
     if (ArcweaveAPISettings.JsonDirectoryPath.IsEmpty())
     {
-        FString Message = FString::Printf(TEXT("Json directory path is empty in settings!"));
-        LogFetchStatus(false, Message);
-        return false;
+        return CompleteImport(false, TEXT("The local JSON directory path is empty. Set Json Directory Path in the Arcweave settings. The previous project was kept."));
     }
 
     FString JsonRaw;
@@ -471,18 +469,20 @@ bool UArcweaveSubsystem::LoadJsonFile()
     //always get the 0 one if there are mutiple ones
     if (Files.IsValidIndex(0) == false)
     {
-        FString Message = FString::Printf(TEXT("There is no JSON folder in the %s directory!"), *DirectoryPath);
-        LogFetchStatus(false, Message);
-        return false;
+        return CompleteImport(false, FString::Printf(TEXT("No JSON file was found in the %s directory. The previous project was kept."), *DirectoryPath));
     }
 
     if (!FFileHelper::LoadFileToString(JsonRaw, *Files[0]))
     {
-        FString Message = FString::Printf(TEXT("Failed to load JSON file!"));
-        LogFetchStatus(false, Message);
-        return false;
+        return CompleteImport(false, FString::Printf(TEXT("Failed to load the JSON file %s. The previous project was kept."), *Files[0]));
     }
-    return ParseResponse(JsonRaw);
+
+    // ParseResponse validates the export before it changes the loaded project
+    if (!ParseResponse(JsonRaw))
+    {
+        return CompleteImport(false, FString::Printf(TEXT("The JSON file %s is not a valid Arcweave project. The previous project was kept."), *Files[0]));
+    }
+    return CompleteImport(true, TEXT("Arcweave project imported."));
 }
 
 FArcweaveAPISettings UArcweaveSubsystem::LoadArcweaveSettings() const
@@ -2845,7 +2845,7 @@ void UArcweaveSubsystem::HandleFetch(FHttpRequestPtr Request, FHttpResponsePtr R
     ActiveFetchRequest.Reset();
     if (!bWasSuccessful || !Response.IsValid())
     {
-        OnArcweaveFetchCompleted.Broadcast(false, TEXT("Arcweave could not be reached or the request timed out. Check your connection and try again."));
+        CompleteImport(false, TEXT("Arcweave could not be reached or the request timed out. Check your connection and try again."));
         return;
     }
 
@@ -2855,7 +2855,7 @@ void UArcweaveSubsystem::HandleFetch(FHttpRequestPtr Request, FHttpResponsePtr R
     if (StatusCode == 200)
     {
         const bool bParsed = ParseResponse(ResponseBody);
-        OnArcweaveFetchCompleted.Broadcast(bParsed, bParsed ? TEXT("Arcweave project imported.") : TEXT("Arcweave returned an invalid project. The previous project was kept."));
+        CompleteImport(bParsed, bParsed ? TEXT("Arcweave project imported.") : TEXT("Arcweave returned an invalid project. The previous project was kept."));
     }
     else
     {
@@ -2863,6 +2863,13 @@ void UArcweaveSubsystem::HandleFetch(FHttpRequestPtr Request, FHttpResponsePtr R
             ? TEXT("Arcweave rejected these credentials. Check the API token and project access.")
             : StatusCode == 404 ? TEXT("Arcweave project not found. Check the project hash.")
             : FString::Printf(TEXT("Arcweave import failed (HTTP %d). Please try again."), StatusCode);
-        OnArcweaveFetchCompleted.Broadcast(false, Message);
+        CompleteImport(false, Message);
     }
+}
+
+bool UArcweaveSubsystem::CompleteImport(bool bSuccess, const FString& Message)
+{
+    LogFetchStatus(bSuccess, Message);
+    OnArcweaveFetchCompleted.Broadcast(bSuccess, Message);
+    return bSuccess;
 }

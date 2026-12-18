@@ -58,6 +58,10 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Arcweave")
 	void FetchData(FString APIToken, FString ProjectHash);
+    /**
+     * Import the first JSON file found in the configured Json Directory Path. Returns whether the import succeeded, and
+     * reports every outcome once through OnArcweaveFetchCompleted. A failed import keeps the previous project.
+     */
     bool LoadJsonFile();
     /*
 	 * Get the Arcweave settings. APIToken is the ARCWEAVE_API_KEY environment variable when it is set, else the token saved
@@ -196,7 +200,11 @@ public:
 
     UPROPERTY(BlueprintAssignable, Category = "Arcweave| Languages")
     FOnArcweaveLanguageChanged OnArcweaveLanguageChanged;
-    /** API import result, including transport, HTTP and invalid-JSON failures. */
+    /**
+     * Result of an import from the API or from the local JSON, broadcast once per import that isn't cancelled (see
+     * CancelFetch). API failures include transport, HTTP and invalid-JSON failures; local failures include a missing
+     * directory or file, a read error and invalid JSON.
+     */
     UPROPERTY(BlueprintAssignable, Category = "Arcweave")
     FOnArcweaveFetchCompleted OnArcweaveFetchCompleted;
 
@@ -220,6 +228,8 @@ private:
      * @param ApiUrl The API URL string to which the language option will be added.
      */
     void TryAddLanguageOptionToURL(FString& ApiUrl);
+    /** Logs the result of an import and broadcasts it through OnArcweaveFetchCompleted. Returns bSuccess. */
+    bool CompleteImport(bool bSuccess, const FString& Message);
 	void HandleFetch(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
     FString RemoveHtmlTags(const FString& InputString);
     TArray<FArcweaveAssetData> ParseComponentAsset(const TSharedPtr<FJsonObject>& ComponentValueObject);
@@ -325,6 +335,7 @@ private:
     friend class FArcweaveConnectionLabelFallbackTest;
     friend class FArcweaveConnectionLabelTest;
     friend class FArcweaveImportFailuresTest;
+    friend class FArcweaveLocalImportCompletionTest;
     friend class FArcweaveLocalesTest;
     friend class FArcweaveRuntimeStateTest;
     friend class FArcweaveStartingElementTest;
