@@ -101,6 +101,8 @@ public:
     /*
      * Run transpiler for the element
      * Increase visits counter for the element
+     * If the element's Arcscript fails, Success is false and the content is returned as written, without evaluating
+     * its Arcscript (like Arcweave Play Mode); the visit still counts
      */
     UFUNCTION(BlueprintCallable, Category = "Arcweave")
     FArcweaveElementData TranspileObject(FString ObjectId, bool& Success, bool bStripHtmlTags = true);
@@ -135,7 +137,9 @@ public:
     /*
      * Sets the current state of the variable
      * This will not change the value in the Arcweave project
-     * Be careful with new values, they should be in the same format as the original value
+     * The new value must match the variable's type, otherwise it is rejected with an error log and the variable is unchanged:
+     * integer: whole number in the int32 range, e.g. "-5"; float: finite decimal number, e.g. "2.75", ".5" or "1e3";
+     * boolean: "true" or "false" (lowercase); string: any text
      */
     UFUNCTION(BlueprintCallable, Category = "Arcweave")
     void SetVariable(FString Id, FString NewValue);

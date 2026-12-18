@@ -758,24 +758,17 @@ FArcscriptTranspilerOutput UArcweaveSubsystem::TranspileCondition(const FString&
         return Output;
     }
 
-    try
+    // Like play mode, a condition without visible text is not satisfied, and runs without its paragraph
+    if (IsBlankConditionScript(ConditionData.Script))
     {
-
-        // Like play mode, a condition without visible text is not satisfied, and runs without its paragraph
-        if (IsBlankConditionScript(ConditionData.Script))
-        {
-            Success = true;
-            return Output;
-        }
-        FString ScriptModified = FString("<pre><code>") + GetConditionCode(ConditionData.Script) + FString("</code></pre>");
-        // Checking a condition must not change variables or visits
-        Output = RunTranspiler(ScriptModified, OriginElementId, ProjectData.CurrentVars, ProjectData.Visits, false);
-
-        Success = !Output.bScriptFailed;
+        Success = true;
+        return Output;
     }
-    catch (...)
-    {
-    }
+    FString ScriptModified = FString("<pre><code>") + GetConditionCode(ConditionData.Script) + FString("</code></pre>");
+    // Checking a condition must not change variables or visits
+    Output = RunTranspiler(ScriptModified, OriginElementId, ProjectData.CurrentVars, ProjectData.Visits, false);
+
+    Success = !Output.bScriptFailed;
 
     return Output;
 }
@@ -843,8 +836,19 @@ void UArcweaveSubsystem::SetVariable(FString Id, FString NewValue)
     TArray<FArcweaveVariable> ChangedVariables;
     if (ProjectData.CurrentVars.Contains(Id))
     {
-        ProjectData.CurrentVars[Id].Value = NewValue;
-        ChangedVariables.Add(ProjectData.CurrentVars[Id]);
+        FArcweaveVariable& Variable = ProjectData.CurrentVars[Id];
+        // Same rules as CaptureState/RestoreState, so a value set here can always be saved
+        FArcweaveSavedVariable Candidate;
+        Candidate.Type = Variable.Type;
+        Candidate.Value = NewValue;
+        if (!IsSavedVariableValueValid(Candidate))
+        {
+            UE_LOG(LogArcwarePlugin, Error, TEXT("Cannot set variable %s (id: %s, type: %s) to '%s': the value doesn't match its type, the variable is unchanged"),
+                *Variable.Name, *Id, *Variable.Type, *NewValue);
+            return;
+        }
+        Variable.Value = NewValue;
+        ChangedVariables.Add(Variable);
         OnArcweaveVariableChanged.Broadcast(ChangedVariables);
     }
     else
@@ -1348,25 +1352,26 @@ FArcweaveElementData UArcweaveSubsystem::TranspileObject(FString ObjectId, bool&
         return Element;
     }
     //run the transpiler
-    try
-    {
-        IncrementVisits(Element.Id);
+    // The element is visited even if its script fails: it is still shown, like in Arcweave Play Mode
+    IncrementVisits(Element.Id);
 
-        FArcscriptTranspilerOutput Output = RunTranspiler(Element.Content, Element.Id, ProjectData.CurrentVars, ProjectData.Visits);
-        //UE_LOG(LogArcwarePlugin, Log, TEXT("Visits counter for id: %s is: %d"), *ObjectId, NewBoardObj->Visits[ObjectId]);
-        if (bStripHtmlTags)
-        {
-            Element.Content = RemoveHtmlTags(Output.Output);
-        }
-        else
-        {
-            Element.Content = Output.Output;
-        }
-        Success = true;
-    }
-    catch (...)
+    FArcscriptTranspilerOutput Output = RunTranspiler(Element.Content, Element.Id, ProjectData.CurrentVars, ProjectData.Visits);
+    //UE_LOG(LogArcwarePlugin, Log, TEXT("Visits counter for id: %s is: %d"), *ObjectId, NewBoardObj->Visits[ObjectId]);
+    if (Output.bScriptFailed)
     {
+        // Like Arcweave Play Mode: keep the content as written, without evaluating its Arcscript.
+        // A failed run reports no variable changes, so none are applied.
+        UE_LOG(LogArcwarePlugin, Error, TEXT("The Arcscript of element id: %s failed, returning its content unevaluated"), *Element.Id);
     }
+    else
+    {
+        Element.Content = Output.Output;
+    }
+    if (bStripHtmlTags)
+    {
+        Element.Content = RemoveHtmlTags(Element.Content);
+    }
+    Success = !Output.bScriptFailed;
 
     return Element;
 }
@@ -1419,21 +1424,15 @@ FArcscriptTranspilerOutput UArcweaveSubsystem::TranspileConnection(
     }
 
     //run the transpiler
-    try
+    // Rendering a label must not change state: its effects apply on selection, see UpdateVariablesFromConnection
+    Output = RunTranspiler(ScriptData, OriginElementId, ProjectData.CurrentVars, ProjectData.Visits, false);
+    if (bStripHtmlTags)
     {
-        // Rendering a label must not change state: its effects apply on selection, see UpdateVariablesFromConnection
-        Output = RunTranspiler(ScriptData, OriginElementId, ProjectData.CurrentVars, ProjectData.Visits, false);
-        if (bStripHtmlTags)
-        {
-            Output.Output = RemoveHtmlTags(Output.Output);
-        }
+        Output.Output = RemoveHtmlTags(Output.Output);
+    }
 
-        // Code that prints nothing is a valid label too
-        Success = !Output.bScriptFailed;
-    }
-    catch (...)
-    {
-    }
+    // Code that prints nothing is a valid label too
+    Success = !Output.bScriptFailed;
 
     return Output;
 }
