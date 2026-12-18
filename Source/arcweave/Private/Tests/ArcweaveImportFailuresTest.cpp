@@ -48,6 +48,9 @@ bool FArcweaveImportFailuresTest::RunTest(const FString& Parameters)
     UArcweaveSubsystem* Subsystem = NewObject<UArcweaveSubsystem>();
     Subsystem->ProjectData.Name = TEXT("Working project");
     AddExpectedError(TEXT("Failed to parse the HTTP Response"), EAutomationExpectedErrorFlags::Contains, 1);
+    // HandleFetch logs each failed import below once
+    AddExpectedError(TEXT("Arcweave rejected these credentials"), EAutomationExpectedErrorFlags::Contains, 1);
+    AddExpectedError(TEXT("Arcweave could not be reached"), EAutomationExpectedErrorFlags::Contains, 1);
     TestFalse(TEXT("Malformed JSON is rejected"), Subsystem->ParseResponse(TEXT("not JSON")));
     TestFalse(TEXT("An incomplete export is rejected"), Subsystem->ParseResponse(TEXT("{\"name\":\"Incomplete\"}")));
     TestEqual(TEXT("Invalid imports preserve the loaded project"), Subsystem->ProjectData.Name, FString(TEXT("Working project")));

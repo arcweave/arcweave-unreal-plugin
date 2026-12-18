@@ -224,6 +224,8 @@ private:
      * @param ApiUrl The API URL string to which the language option will be added.
      */
     void TryAddLanguageOptionToURL(FString& ApiUrl);
+    /** Logs the result of an import and broadcasts it through OnArcweaveFetchCompleted. Returns bSuccess. */
+    bool CompleteImport(bool bSuccess, const FString& Message);
 	void HandleFetch(FHttpRequestPtr Request, FHttpResponsePtr Response, bool bWasSuccessful);
     FString RemoveHtmlTags(const FString& InputString);
     TArray<FArcweaveAssetData> ParseComponentAsset(const TSharedPtr<FJsonObject>& ComponentValueObject);
