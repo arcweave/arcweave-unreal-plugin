@@ -30,7 +30,8 @@ public:
 
     bool TestJsonFile();
 
-    inline UArcscriptTranspilerWrapper* getArcscriptWrapper() { return ArcscriptWrapper; };
+    /** Returns the transpiler wrapper owned by this module, or null if the ArcscriptTranspiler library failed to load */
+    inline UArcscriptTranspilerWrapper* getArcscriptWrapper() { return ArcscriptWrapper.Get(); };
 private:
     /** Handle to the test antlr dll we will load */
     void*	ArcscriptTranspilerHandle;
@@ -41,7 +42,7 @@ private:
     FString CompareVars(const TMap<FString, TSharedPtr<FJsonValue>>& expected, const TMap<FString, TSharedPtr<FJsonValue>>& actual);
 	
 
-    UPROPERTY()
-    UArcscriptTranspilerWrapper* ArcscriptWrapper = nullptr;
+    /** Owned by the module, so it lives until ShutdownModule */
+    TUniquePtr<UArcscriptTranspilerWrapper> ArcscriptWrapper;
 
 };

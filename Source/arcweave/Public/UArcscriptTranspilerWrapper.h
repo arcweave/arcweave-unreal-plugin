@@ -8,26 +8,18 @@
 
 // Engine headers
 #include "CoreMinimal.h"
-#include "UObject/Object.h"
 #include "functional"
-
-// Generated include
-#include "UArcscriptTranspilerWrapper.generated.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogArcweavePlugin, Log, All);
 /**
- * 
+ * Runs Arcscript code through the ArcscriptTranspiler library.
+ *
+ * This is a plain C++ class, not a UObject: FarcweaveModule owns the only instance for the lifetime of the module,
+ * so garbage collection cannot destroy it. Get it with FarcweaveModule::getArcscriptWrapper(), which returns null
+ * if the transpiler library failed to load. The U prefix is kept so existing C++ code that names this class still compiles.
  */
-UCLASS()
-class ARCWEAVE_API UArcscriptTranspilerWrapper : public UObject
+class ARCWEAVE_API UArcscriptTranspilerWrapper
 {
-	GENERATED_BODY()
-public:
-
-private:
-
-    
-
 public:
 
 	UArcscriptTranspilerWrapper() { };
@@ -42,6 +34,7 @@ public:
     * @param visits A map tracking the number of visits per element, used for script logic (The code may involve more than one element e.g. visit(node_name)).
     * @param onEvent Callback function invoked when an event occurs during script execution.
     * @return FArcscriptTranspilerOutput containing the result of the script execution, including output, type, variable changes, and condition result.
+    * bScriptFailed is set if the script could not be run.
     */
     FArcscriptTranspilerOutput RunScript(
         const FString& code,
